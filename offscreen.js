@@ -21,7 +21,7 @@ import { runNotifiers } from "./src/notifications.js"
 import { runGuard, syncGuardFromNote } from "./src/distractionGuard.js"
 
 async function runTick() {
-  const config = await loadConfig()
+  let config = await loadConfig()
 
   const { status, handle } = await checkVaultAccess()
   if (status !== "granted") {
@@ -39,6 +39,11 @@ async function runTick() {
     await runGuard(config, null, status)
     return
   }
+
+  // The vault's task config note (habits, heading, field labels, inbox…)
+  // re-read every tick, so an edit there reaches the nags without a reload.
+  // Never throws; falls back to the stored settings.
+  config = await vault.withVaultTaskConfig(handle, config)
 
   let note = null
   let tasks = []

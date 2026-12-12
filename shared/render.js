@@ -95,14 +95,39 @@ export function renderTaskRow(task, tagColors, defaultTagColor, overdueTaskStyle
   text.textContent = task.text
   row.appendChild(text)
 
+  // Unknown tags (typos like #trst) are shown by name, so the fix is obvious
+  // from the widget alone — they'd otherwise vanish silently from every
+  // report. Only ever non-empty when a vault task config loaded.
+  for (const unknown of task.unknownTags || []) {
+    const warn = document.createElement("span")
+    warn.className = "tag-unknown"
+    warn.textContent = `#${unknown}?`
+    warn.title = "Not in the vault's task config — typo?"
+    row.appendChild(warn)
+  }
+
   if (task.tags && task.tags.length > 0) {
     const tag = document.createElement("span")
     tag.className = "tag-dot"
-    tag.style.background = (tagColors && tagColors[task.tags[0]]) || defaultTagColor
+    tag.style.background = pickTagColor(task.tags, tagColors) || defaultTagColor
+    // Which project the task counts toward (explicit, marker or domain
+    // default — see vault.resolveKeys) as a hover hint rather than visible
+    // text: the row is already tight in the popup.
+    const tagList = task.tags.map((t) => `#${t}`).join(" ")
+    tag.title = task.keys && task.keys.length > 0 ? `${tagList} → ${task.keys.join(", ")}` : tagList
     row.appendChild(tag)
   }
 
   return row
+}
+
+// The dot's colour comes from the first tag that has one, not blindly the
+// first tag: "X #p/dcr #tstrt" should still be startup-purple, not grey.
+// Same rule as the iOS and Windows ports.
+export function pickTagColor(tags, tagColors) {
+  if (!tagColors) return null
+  const hit = tags.find((t) => Object.prototype.hasOwnProperty.call(tagColors, t))
+  return hit ? tagColors[hit] : null
 }
 
 // Deliberately just the colored squares — no "Last 7 Days" title, no

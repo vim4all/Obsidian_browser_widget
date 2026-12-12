@@ -11,6 +11,10 @@ const vaultMessageEl = document.getElementById("vaultMessage")
 const connectButton = document.getElementById("connectButton")
 const disconnectButton = document.getElementById("disconnectButton")
 
+// Shows the *stored* settings. While the vault's task config note loads
+// (taskConfigPath), it overrides the vocabulary fields shown here at runtime —
+// see vault.applyVaultTaskConfig(); this page doesn't display that overlay.
+//
 // Every DEFAULTS key maps 1:1 to a form field name except three edited as
 // free text: tagColors (a JSON blob — a per-tag color picker isn't worth
 // the UI for something edited maybe once) and blockedSites/deepWorkAllowlist
@@ -24,6 +28,8 @@ function populateForm(config) {
     if (!el) continue
     if (key === "workDays") {
       el.value = config.workDays.join(",")
+    } else if (key === "habits") {
+      el.value = (config.habits || []).join(",")
     } else if (el.type === "checkbox") {
       el.checked = Boolean(config[key])
     } else {
@@ -47,6 +53,11 @@ function readForm(currentConfig) {
         .filter((s) => s !== "")
         .map(Number)
         .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
+    } else if (key === "habits") {
+      config.habits = el.value
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s !== "")
     } else if (el.type === "checkbox") {
       config[key] = el.checked
     } else if (el.type === "number") {

@@ -118,6 +118,22 @@ body {
   border-color: var(--accent);
 }
 
+.quick-add-domain {
+  font: inherit;
+  font-size: 11px;
+  max-width: 34%;
+  color: var(--text);
+  background: var(--bg-top);
+  border: 1px solid var(--divider);
+  border-radius: 7px;
+  padding: 0 4px;
+}
+
+.quick-add-domain:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .quick-add-button {
   font-size: 14px;
   font-weight: 600;
@@ -143,6 +159,11 @@ body {
   font-size: 11px;
   color: var(--overdue-color);
   margin: -4px 0 8px;
+}
+
+/* Success line ("Added to today's Day planner." / "saved to Inbox"). */
+.quick-add-status.ok {
+  color: var(--subtext);
 }
 
 .stranded {
@@ -207,6 +228,15 @@ body {
   overflow-wrap: break-word;
   white-space: normal;
   flex: 1;
+}
+
+/* An unknown tag (typo such as #trst), shown by name next to the dot. */
+.tag-unknown {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--overdue-color);
+  white-space: nowrap;
+  margin-top: 1px;
 }
 
 .task-row.done .task-text {

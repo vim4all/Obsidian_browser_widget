@@ -65,6 +65,10 @@ export function parseTasks(markdown, config) {
     const done = m[1].toLowerCase() === "x"
     let text = m[2].trim()
     if (!text) continue
+    // The untouched line body (time range, tags and all) — resolveKeys()
+    // needs it, since a key can come from a marker like "🪪" that isn't a
+    // tag at all, and the display text below has its tags stripped.
+    const lineBody = text
 
     // \w+ alone stops at "/", so a project-key tag like #p/dcr would be
     // captured as bare "p" and leave a dangling "/dcr" in the display text.
@@ -81,7 +85,7 @@ export function parseTasks(markdown, config) {
       text = text.slice(timeMatch[0].length).trim()
     }
 
-    tasks.push({ done, time, text, tags })
+    tasks.push({ done, time, text, tags, raw: lineBody })
   }
   return tasks
 }
@@ -97,10 +101,17 @@ export function parseFrontmatter(markdown) {
   return result
 }
 
-export function habitCompletion(frontmatter) {
-  const habitKeys = Object.keys(frontmatter).filter(
-    (k) => frontmatter[k] === "true" || frontmatter[k] === "false"
-  )
+// Which frontmatter keys count as habits: config.habits when it lists any
+// (normally from the vault's task config note), otherwise every key whose
+// value is literally true/false — minus the rest-day key, which is a
+// true/false flag but not a habit (a `day_off: false` must not read as a
+// missed habit).
+export function habitCompletion(frontmatter, config = {}) {
+  const isBool = (k) => frontmatter[k] === "true" || frontmatter[k] === "false"
+  const habitKeys =
+    Array.isArray(config.habits) && config.habits.length > 0
+      ? config.habits.filter(isBool)
+      : Object.keys(frontmatter).filter((k) => k !== config.restDayFrontmatterKey && isBool(k))
   if (habitKeys.length === 0) return null
   const done = habitKeys.filter((k) => frontmatter[k] === "true").length
   return { done, total: habitKeys.length }
@@ -108,6 +119,110 @@ export function habitCompletion(frontmatter) {
 
 export function isRestDay(frontmatter, config) {
   return frontmatter[config.restDayFrontmatterKey] === "true"
+}
+
+// --- Vault task config (shared vocabulary) ---------------------------------
+// The vault keeps one note (config.taskConfigPath) whose first ```json block
+// holds the task vocabulary every consumer shares: domain tags with colours
+// and default project keys, project keys with optional markers, habit keys,
+// the inbox note. The vault's own Dataview reports read the same block, and
+// so do the iOS and Windows ports, so a tag added there shows up everywhere
+// after one Sync instead of being edited in four places. Pure functions
+// below; withVaultTaskConfig() further down does the disk read.
+
+// First ```json fenced block of a note, parsed. null on anything else —
+// no block, invalid JSON, or JSON that isn't an object — so a half-edited
+// note falls back to the stored settings instead of breaking the widget.
+export function parseTaskConfigNote(markdown) {
+  if (typeof markdown !== "string") return null
+  const m = markdown.match(/```json[^\S\n]*\r?\n([\s\S]*?)\r?\n```/)
+  if (!m) return null
+  try {
+    const cfg = JSON.parse(m[1])
+    return cfg && typeof cfg === "object" && !Array.isArray(cfg) ? cfg : null
+  } catch (e) {
+    return null
+  }
+}
+
+// Overlays the note's vocabulary on the stored config. The note wins for
+// vocabulary (colours, heading, folders, field labels, habits, inbox);
+// behaviour settings (hours, intervals, guards) are untouched and stay in
+// chrome.storage. The parsed note itself rides along as
+// config.vaultTaskConfig (null when absent) for resolveKeys()/unknownTags().
+export function applyVaultTaskConfig(config, taskCfg) {
+  if (!taskCfg || typeof taskCfg !== "object") return { ...config, vaultTaskConfig: null }
+  const next = { ...config, vaultTaskConfig: taskCfg }
+  const str = (v) => typeof v === "string" && v.trim() !== ""
+  if (taskCfg.domains && typeof taskCfg.domains === "object") {
+    const colors = {}
+    for (const [tag, def] of Object.entries(taskCfg.domains)) {
+      if (def && str(def.color)) colors[tag] = def.color
+    }
+    if (Object.keys(colors).length > 0) next.tagColors = colors
+  }
+  if (str(taskCfg.dailyFolder)) next.dailyFolder = taskCfg.dailyFolder
+  if (str(taskCfg.plannerHeading)) next.headingPattern = taskCfg.plannerHeading
+  if (str(taskCfg.restDayKey)) next.restDayFrontmatterKey = taskCfg.restDayKey
+  if (Array.isArray(taskCfg.reviewFields)) {
+    if (str(taskCfg.reviewFields[0])) next.winFieldLabel = taskCfg.reviewFields[0]
+    if (str(taskCfg.reviewFields[1])) next.reflectionFieldLabel = taskCfg.reviewFields[1]
+  }
+  if (Array.isArray(taskCfg.habits)) next.habits = taskCfg.habits.filter(str)
+  if (typeof taskCfg.inboxNote === "string") next.inboxNote = taskCfg.inboxNote
+  return next
+}
+
+// Which project key(s) a task line counts toward — the same rules, in the
+// same order, as the task config note and every Dataview block that reads
+// it (keep all of them identical):
+//   1. explicit `#p/<key>` tags — all of them;
+//   2. else the first key (in the note's order) whose `marker` occurs in the line;
+//   3. else the `defaultKey` of the first tag, in order of appearance, that
+//      is a domain with one;
+//   4. else none.
+// rawText is the unstripped task line body (parseTasks' `raw`). Without a
+// vault config only rule 1 applies.
+export function resolveKeys(rawText, vaultCfg) {
+  const explicit = [...rawText.matchAll(/#p\/([a-z0-9-]+)/g)].map((m) => m[1])
+  if (explicit.length > 0) return explicit
+  if (!vaultCfg) return []
+  for (const [key, def] of Object.entries(vaultCfg.keys || {})) {
+    if (def && def.marker && rawText.includes(def.marker)) return [key]
+  }
+  for (const m of rawText.matchAll(/#([\w][\w/-]*)/g)) {
+    const def = vaultCfg.domains && vaultCfg.domains[m[1]]
+    if (def && def.defaultKey) return [def.defaultKey]
+  }
+  return []
+}
+
+// Tags that are neither a known domain nor `p/<known key>` — almost always
+// a typo (`#trst` for `#trest`) that silently drops the task out of every
+// report. Only meaningful with a vault config; without one nothing is known,
+// so nothing is flagged.
+export function unknownTags(tags, vaultCfg) {
+  if (!vaultCfg) return []
+  const domains = vaultCfg.domains || {}
+  const keys = vaultCfg.keys || {}
+  return tags.filter((t) => {
+    if (Object.prototype.hasOwnProperty.call(domains, t)) return false
+    if (t.startsWith("p/") && Object.prototype.hasOwnProperty.call(keys, t.slice(2))) return false
+    return true
+  })
+}
+
+// "- YYYY-MM-DD HH:MM <text>" — the line format 99_Input/Inbox.md already
+// uses (the desktop's quick-capture script writes the same thing).
+export function inboxLine(text, date = new Date()) {
+  const hh = String(date.getHours()).padStart(2, "0")
+  const mm = String(date.getMinutes()).padStart(2, "0")
+  return `- ${dateId(date)} ${hh}:${mm} ${text}`
+}
+
+export function appendInboxLine(content, line) {
+  const base = content === "" || content.endsWith("\n") ? content : content + "\n"
+  return `${base}${line}\n`
 }
 
 // Same obsidian:// deep link as obsidianNoteURL below, for an arbitrary
@@ -232,6 +347,10 @@ export function appendTaskLine(markdown, config, taskText) {
   for (let i = headingIndex + 1; i < sectionEnd; i++) {
     if (TASK_LINE.test(lines[i].trim())) insertAt = i + 1
   }
+  // Step past the last task's indented continuation lines (notes, sub-bullets)
+  // — inserting right after the task line itself would wedge the new task
+  // between a task and its children, re-parenting them to the new one.
+  while (insertAt < sectionEnd && /^[ \t]+\S/.test(lines[insertAt])) insertAt++
   // No existing task line found — land after the heading's usual blank-line
   // spacer instead of butting straight up against the heading.
   if (insertAt === headingIndex + 1 && lines[insertAt] !== undefined && lines[insertAt].trim() === "") {
@@ -279,14 +398,28 @@ async function writeNote(vaultHandle, config, id, content) {
 // planner section if either is missing — see appendTaskLine's comment —
 // so the caller gets a reason to show the user instead of a silently
 // synthesized note that wouldn't match their actual daily-note template.
+//
+// When today's note or its section is missing, the line goes to
+// config.inboxNote instead (as "- YYYY-MM-DD HH:MM text"), so a capture is
+// never lost — but only if that inbox note already exists; it is never
+// created either. `where` tells the caller which one happened.
 export async function captureTask(vaultHandle, config, taskText) {
   const id = todayId()
   const content = await readNote(vaultHandle, config, id)
-  if (content === null) return { ok: false, reason: "no-note", id }
-  const updated = appendTaskLine(content, config, taskText)
-  if (updated === null) return { ok: false, reason: "no-heading", id }
-  await writeNote(vaultHandle, config, id, updated)
-  return { ok: true, id }
+  const updated = content === null ? null : appendTaskLine(content, config, taskText)
+  if (updated !== null) {
+    await writeNote(vaultHandle, config, id, updated)
+    return { ok: true, where: "today", id }
+  }
+  const reason = content === null ? "no-note" : "no-heading"
+  if (config.inboxNote) {
+    const inbox = await readFileAtPath(vaultHandle, config.inboxNote)
+    if (inbox !== null) {
+      await writeFileAtPath(vaultHandle, config.inboxNote, appendInboxLine(inbox, inboxLine(taskText)))
+      return { ok: true, where: "inbox", reason, id, path: config.inboxNote }
+    }
+  }
+  return { ok: false, reason, id }
 }
 
 // Open tasks left behind in past daily notes — the same thing this vault's
@@ -327,6 +460,37 @@ async function readFileAtPath(vaultHandle, relativePath) {
   } catch (e) {
     if (e && (e.name === "NotFoundError" || e.name === "TypeMismatchError")) return null
     throw e
+  }
+}
+
+// Overwrites an existing file by vault-relative path. Never creates one —
+// same rule as writeNote(): only called right after a successful
+// readFileAtPath() of the same path.
+async function writeFileAtPath(vaultHandle, relativePath, content) {
+  const parts = relativePath.split("/").filter(Boolean)
+  const fileName = parts.pop()
+  let dir = vaultHandle
+  for (const part of parts) {
+    dir = await dir.getDirectoryHandle(part, { create: false })
+  }
+  const fileHandle = await dir.getFileHandle(fileName, { create: false })
+  const writable = await fileHandle.createWritable()
+  await writable.write(content)
+  await writable.close()
+}
+
+// Reads config.taskConfigPath and overlays it on config (see
+// applyVaultTaskConfig). Never throws: a missing, unreadable or invalid
+// note just means the stored settings stay in force, with
+// vaultTaskConfig: null. Cheap enough (one small file) to call on every
+// render and every tick, so edits in the vault show up without a reload.
+export async function withVaultTaskConfig(vaultHandle, config) {
+  if (!vaultHandle || !config.taskConfigPath) return { ...config, vaultTaskConfig: null }
+  try {
+    const content = await readFileAtPath(vaultHandle, config.taskConfigPath)
+    return applyVaultTaskConfig(config, parseTaskConfigNote(content))
+  } catch (e) {
+    return { ...config, vaultTaskConfig: null }
   }
 }
 
@@ -386,7 +550,7 @@ export async function dayInfoForOffset(vaultHandle, config, offset) {
   const content = await readNote(vaultHandle, config, id)
   if (content === null) return null
   const frontmatter = parseFrontmatter(content)
-  return { completion: habitCompletion(frontmatter), restDay: isRestDay(frontmatter, config) }
+  return { completion: habitCompletion(frontmatter, config), restDay: isRestDay(frontmatter, config) }
 }
 
 export async function buildWeekHabitData(vaultHandle, config, days = 7) {
@@ -395,7 +559,7 @@ export async function buildWeekHabitData(vaultHandle, config, days = 7) {
     const date = dateForOffset(offset)
     const id = dateId(date)
     const content = await readNote(vaultHandle, config, id)
-    const completion = content === null ? null : habitCompletion(parseFrontmatter(content))
+    const completion = content === null ? null : habitCompletion(parseFrontmatter(content), config)
     result.push({ date, id, completion })
   }
   return result

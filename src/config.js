@@ -17,6 +17,23 @@ export const DEFAULTS = {
   restDayFrontmatterKey: "day_off",
   obsidianVaultName: "RemoteKnowledgeBase", // must match the vault's name inside Obsidian
 
+  // --- Vault task config ---
+  // Vault-relative path of a note whose first ```json block holds the task
+  // vocabulary shared with the iOS/Windows ports and the vault's own Dataview
+  // reports: domain tags (colour, default project key), project keys
+  // (optional marker), habit keys, inbox note. When it loads, its values
+  // replace tagColors, dailyFolder, headingPattern, restDayFrontmatterKey,
+  // win/reflectionFieldLabel, habits and inboxNote here — see
+  // vault.applyVaultTaskConfig(). Empty disables it.
+  taskConfigPath: "10_SelfDev/Self development/Task_system/Task config.md",
+  // Frontmatter keys the heatmap counts as habits. Empty = every true/false
+  // key except restDayFrontmatterKey.
+  habits: [],
+  // Quick-capture fallback when today's note or its section is missing:
+  // the line is appended here as "- YYYY-MM-DD HH:MM text". Only used if the
+  // note already exists. Empty disables the fallback.
+  inboxNote: "99_Input/Inbox.md",
+
   tagColors: {
     tstrt: "#af52de",
     twrk: "#0a84ff",
