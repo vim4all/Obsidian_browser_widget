@@ -44,6 +44,26 @@
     </section>
 
     <section class="panel">
+      <h2>Task vocabulary (from the vault)</h2>
+      <p class="hint">
+        A vault note whose first <code>```json</code> block lists the domain tags (colour, default
+        project key), project keys, habit keys and the inbox note — the same block the vault's own
+        reports and the iOS/Windows widgets read. While it loads, its values <strong>override</strong>
+        the tag colours, heading, folder, rest-day key, Win/Reflection labels, habits and inbox note set
+        on this page; if it's missing or invalid, this page's values are used. Leave blank to ignore it.
+      </p>
+      <label>Task config note (vault-relative)
+        <input type="text" name="taskConfigPath" placeholder="10_SelfDev/Self development/Task_system/Task config.md" />
+      </label>
+      <label>Habit keys for the heatmap (comma-separated; blank = every true/false frontmatter key except the rest-day key)
+        <input type="text" name="habits" placeholder="gym,read,startup" />
+      </label>
+      <label>Inbox note for quick-capture when today's note is missing (vault-relative; blank = no fallback)
+        <input type="text" name="inboxNote" placeholder="99_Input/Inbox.md" />
+      </label>
+    </section>
+
+    <section class="panel">
       <h2>Overdue tasks</h2>
       <label>Style
         <select name="overdueTaskStyle">

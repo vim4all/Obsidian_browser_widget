@@ -11,6 +11,7 @@ initWidgetPage(
     stranded: document.getElementById("stranded"),
     quickAdd: document.getElementById("quickAdd"),
     quickAddInput: document.getElementById("quickAddInput"),
+    quickAddDomain: document.getElementById("quickAddDomain"),
     quickAddButton: document.getElementById("quickAddButton"),
     quickAddStatus: document.getElementById("quickAddStatus"),
   },

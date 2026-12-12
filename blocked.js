@@ -34,8 +34,21 @@ function describe(reasons) {
   return parts.join(" ")
 }
 
-async function paint() {
+// Stored config plus the vault's task config note when the vault is
+// reachable — only so the overdue rows below get the same tag colours as
+// the widget. Falls back to the stored config on any failure.
+async function loadDisplayConfig() {
   const config = await loadConfig()
+  try {
+    const { status, handle } = await checkVaultAccess()
+    return status === "granted" ? await vault.withVaultTaskConfig(handle, config) : config
+  } catch (e) {
+    return config
+  }
+}
+
+async function paint() {
+  const config = await loadDisplayConfig()
   const state = await readGuardState()
   const deepWork = await readDeepWorkState()
 

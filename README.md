@@ -48,10 +48,37 @@ Identical to both other versions — only the "Day planner" section is parsed:
 |---|---|---|
 | Completion | `- [ ]` / `- [x]` / `- [X]` | drives strikethrough + task ordering (open tasks first) |
 | Time range | leading `` H:MM - H:MM `` or `` H:MM - H:MMh `` | shown as a badge; also drives time-block nudges and overdue highlighting (below) |
-| Tags | `#tagname` anywhere in the line | stripped from display text; first tag sets the widget's colored dot |
+| Tags | `#tagname` anywhere in the line | stripped from display text; the first tag that has a colour sets the widget's colored dot; with a task config note, unknown tags are shown as `#tag?` |
 | Wikilinks | `[[Target]]` or `[[Target\|Alias]]` | rendered as plain text (alias, or link target's last path segment) |
 
 `timp` (important) is the one tag with logic behind it, not just color — every reminder prioritizes `#timp` tasks.
+
+### Task config note (shared vocabulary)
+
+Optionally, the vault can hold one note (`taskConfigPath`) whose first ```` ```json ```` block defines the task vocabulary — the same block the vault's own Dataview reports and the iOS/Windows versions read:
+
+```json
+{
+  "dailyFolder": "00_Daily",
+  "plannerHeading": "Day planner",
+  "inboxNote": "99_Input/Inbox.md",
+  "restDayKey": "day_off",
+  "reviewFields": ["Win", "Reflection"],
+  "habits": ["gym", "read"],
+  "domains": {
+    "twrk": { "label": "work", "color": "#0a84ff", "defaultKey": "acme" },
+    "tprsn": { "label": "personal", "color": "#30d158" }
+  },
+  "keys": {
+    "acme": { "label": "ACME project", "basket": "Projects/ACME.md" },
+    "move": { "label": "Moving house", "marker": "📦" }
+  }
+}
+```
+
+When it loads, it overrides the matching settings (tag colours, folder, heading, rest-day key, Win/Reflection labels, habits, inbox note); behaviour settings (hours, guards) stay on the Settings page. If the note is missing or its JSON is invalid, the Settings page values are used. It's re-read on every refresh and background check.
+
+A task's **project key** is resolved in this order: explicit `#p/<key>` tags → else the first key whose `marker` appears in the line → else the `defaultKey` of the first domain tag that has one → else none. Hover a task's dot to see it. Tags that are neither a domain nor `p/<known key>` are shown next to the task as `#tag?` — usually a typo that would otherwise drop the task out of reports.
 
 ### Overdue tasks
 
@@ -59,7 +86,7 @@ A task with a time range is marked overdue once that range ends and it's still u
 
 ### Habit tracking
 
-Any YAML frontmatter key whose value is literally `true` or `false` is a habit toggle:
+With a `habits` list (Settings, or the task config note) only those frontmatter keys count. Without one, any YAML frontmatter key whose value is literally `true` or `false` is a habit toggle, except the rest-day key:
 
 ```yaml
 ---
@@ -89,7 +116,9 @@ the distraction guard can require yesterday's copy of these to have text after t
 
 A small "Add a task…" box above the task list on New Tab and in the popup — type and hit Enter (or click **+**) to append a new unchecked task to the end of today's Day planner section, without switching to Obsidian. Whatever you type is used verbatim as the task line, so include your own time range and tags exactly the way you'd write them by hand (e.g. `13:30 - 14:00 Call the clinic #tprsn`).
 
-It only appends to a note that already exists and already has your `headingPattern` section — it deliberately never creates today's note or synthesizes a Day planner heading, since that would mean guessing at your real daily-note template (frontmatter habit keys, Win/Reflection fields, homepage links) instead of using it. If either is missing, it tells you so instead of writing something incomplete.
+A dropdown next to the box appends a domain tag (` #tstrt` etc., from the task config note's domains or your tag colours) unless the line already has it; "no tag" leaves the line as typed.
+
+It only appends to a note that already exists and already has your `headingPattern` section — it deliberately never creates today's note or synthesizes a Day planner heading, since that would mean guessing at your real daily-note template (frontmatter habit keys, Win/Reflection fields, homepage links) instead of using it. If either is missing, the line goes to your inbox note instead (`inboxNote`, as `- YYYY-MM-DD HH:MM text`) — but only if that note exists; nothing is ever created. The line under the box always says where the task went.
 
 This is also why connecting your vault now asks for **read and write** access instead of read-only — the File System Access API grants one permission level per folder, not one per feature, so the connection has to cover the most demanding thing anything here does with it. If you connected before this feature existed, you'll be asked to reconnect once; it's the same "click to re-confirm" flow as a permission lapsing after a browser restart, not a fresh folder pick.
 
@@ -195,6 +224,9 @@ All settings live in the extension's Settings page.
 | `headingPattern` | `"Day planner"` | heading text the parser looks for (case-insensitive, any `#` level) |
 | `restDayFrontmatterKey` | `"day_off"` | frontmatter key marking a rest day |
 | `obsidianVaultName` | `"RemoteKnowledgeBase"` | vault name as known to the Obsidian app, for tap-to-open links |
+| `taskConfigPath` | `"10_SelfDev/Self development/Task_system/Task config.md"` | vault note whose first ```` ```json ```` block overrides the vocabulary settings (see Task config note); blank ignores it |
+| `habits` | `[]` | frontmatter keys the heatmap counts; empty = every true/false key except the rest-day key |
+| `inboxNote` | `"99_Input/Inbox.md"` | quick-capture fallback when today's note/section is missing; only used if the note exists; blank disables |
 | `tagColors` / `defaultTagColor` | see Settings | per-tag dot colors (edited as JSON) |
 | `overdueTaskStyle` | `"red"` | how tasks past their own time range are marked: `"none"`, `"red"`, or `"flash"` |
 | `overdueColor` | `"#ff453a"` | color used for overdue tasks |

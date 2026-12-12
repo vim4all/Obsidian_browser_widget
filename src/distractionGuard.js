@@ -407,6 +407,9 @@ export async function runGuard(config, vaultHandle, status = "granted") {
     await applyDeepWorkState(config, EMPTY_DEEP_WORK_STATE)
     return applyGuardState(config, EMPTY_GUARD_STATE)
   }
+  // Same vocabulary the tick and the widget pages use (heading, field
+  // labels, rest-day key). Never throws — falls back to the stored config.
+  config = await vault.withVaultTaskConfig(vaultHandle, config)
 
   let note = null
   let tasks = []
