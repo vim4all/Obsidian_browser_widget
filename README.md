@@ -1,6 +1,14 @@
 # Obsidian Daily Widget (Vivaldi)
 
-A Vivaldi browser extension port of [`obsidian_windows_widget`](../obsidian_windows_widget) / [`obsidian_iphone_widget`](../obsidian_iphone_widget) — shows an Obsidian daily note's "Day planner" checklist on your New Tab page and in the toolbar popup, plus the same reminder/nag system as the other two versions.
+A Vivaldi browser extension port of [`Obsidian_windows_widget`](https://github.com/vim4all/Obsidian_windows_widget) / [`Obsidian_iphone_widget`](https://github.com/vim4all/Obsidian_iphone_widget) — shows an Obsidian daily note's "Day planner" checklist on your New Tab page and in the toolbar popup, plus the same reminder/nag system as the other two versions.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/newtab-dark.png">
+    <img src="docs/newtab-light.png" width="380" alt="New Tab page: quick-add box, today's tasks with time blocks and tag colours, an overdue task in red, done tasks struck through, a stranded-tasks line and the 7-day habit heatmap">
+  </picture>
+  <br><sub>Sample day, not real notes.</sub>
+</p>
 
 - a task list + 7-day habit-completion heatmap on New Tab and in the toolbar popup,
 - the same eight local-notification nags that keep you on track through the day,
